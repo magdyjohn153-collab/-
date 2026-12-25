@@ -33,7 +33,8 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Accept Android Licenses
-        run: yes | sdkmanager --licenses || true
+        run: |
+          yes | sdkmanager --licenses
 
       - name: Install Android SDK Components
         run: |
@@ -46,7 +47,7 @@ jobs:
       - name: Get Dependencies
         run: flutter pub get
 
-      - name: Build APK
+      - name: Build Release APK
         run: flutter build apk --release
 
       - name: Upload APK
@@ -55,3 +56,4 @@ jobs:
           name: Yalla-Da7-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 14

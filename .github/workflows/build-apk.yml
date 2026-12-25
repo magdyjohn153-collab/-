@@ -116,28 +116,4 @@ jobs:
                       )
                   else:
                       text += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
-              app_gradle.write_text(text, encoding="utf-8")
-          print("All Android configs applied!")
-          EOF
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Run widget & unit tests
-        run: flutter test
-
-      - name: Build debug APK (fast verification)
-        run: flutter build apk --debug
-
-      - name: Build release APK
-        run: flutter build apk --release --stacktrace
-
-      - name: Upload Release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: yalla-da7-release-apk
-          path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
+              app_gradle.write_

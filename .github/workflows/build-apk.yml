@@ -78,10 +78,19 @@ jobs:
           fi
 
       - name: Configure Launcher Icon, App Label, and Desugaring
-        run: |
-          python3 - << 'EOF'
-          from pathlib import Path
-          import shutil, re
+        run: python3 scripts/configure_android.py
 
-          launcher_src = Path("assets/launcher")
-          res_dir = Path("android/app
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run widget & unit tests
+        run: flutter test
+
+      - name: Build debug APK (fast verification)
+        run: flutter build apk --debug
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact

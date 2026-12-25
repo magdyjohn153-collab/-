@@ -1,19 +1,24 @@
-
-name: Build Yalla Da7 Android APK
+name: Build Android APK (Yalla Da7)
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    name: Build Release APK
     runs-on: ubuntu-latest
+    timeout-minutes: 35
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Java 17
@@ -25,35 +30,114 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.4'
           channel: stable
           cache: true
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android Licenses
+      - name: Accept Android SDK licenses (non-interactive)
+        shell: bash
         run: |
-          yes | sdkmanager --licenses
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_ROOT/licenses"
 
-      - name: Install Android SDK Components
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager" \
+            "$SDK_ROOT/tools/bin/sdkmanager"
+          do
+            if [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT" -maxdepth 4 -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            set +o pipefail
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+            set -o pipefail
+          fi
+
+          printf "8933bad161af4178b1185d1a37fbf41ea5269c55\n" > "$SDK_ROOT/licenses/android-sdk-license"
+          printf "d56f5fd87479bd1b17111f21917976be78e69457\n" > "$SDK_ROOT/licenses/android-sdk-license"
+          printf "24333f8a63b6825ea9c5514f83c2829b004d1fee\n" > "$SDK_ROOT/licenses/android-sdk-license"
+          printf "84831b9409646a918e30573bab4c9c91346d8abd\n" > "$SDK_ROOT/licenses/android-sdk-preview-license"
+
+      - name: Scaffold modern Android project (if missing)
         run: |
-          sdkmanager "platforms;android-36"
-          sdkmanager "build-tools;36.0.0"
+          set -euo pipefail
+          if [ ! -d "android/app" ]; then
+            rm -rf /tmp/android_scaffold
+            flutter create -t app --platforms=android --org com.johnmagdy.yallada7 /tmp/android_scaffold
+            mkdir -p android
+            cp -a /tmp/android_scaffold/android/* android/
+          fi
 
-      - name: Flutter Doctor
-        run: flutter doctor -v
+      - name: Configure Launcher Icon, App Label, and Desugaring
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          import shutil, re
 
-      - name: Get Dependencies
+          launcher_src = Path("assets/launcher")
+          res_dir = Path("android/app/src/main/res")
+          for density in ["mipmap-mdpi", "mipmap-hdpi", "mipmap-xhdpi", "mipmap-xxhdpi", "mipmap-xxxhdpi"]:
+              src = launcher_src / f"{density}_ic_launcher.png"
+              dst_dir = res_dir / density
+              if src.exists() and dst_dir.exists():
+                  shutil.copy2(src, dst_dir / "ic_launcher.png")
+                  print("Installed icon:", dst_dir / "ic_launcher.png")
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              m = manifest.read_text(encoding="utf-8")
+              m = re.sub(r'android:label="[^"]*"', 'android:label="Yalla Da7"', m, count=1)
+              manifest.write_text(m, encoding="utf-8")
+
+          app_gradle = Path("android/app/build.gradle.kts")
+          if app_gradle.exists():
+              text = app_gradle.read_text(encoding="utf-8")
+              if "isCoreLibraryDesugaringEnabled" not in text:
+                  text = text.replace(
+                      "compileOptions {",
+                      "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
+                      1,
+                  )
+              if "desugar_jdk_libs" not in text:
+                  if "dependencies {" in text:
+                      text = text.replace(
+                          "dependencies {",
+                          'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
+                          1,
+                      )
+                  else:
+                      text += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              app_gradle.write_text(text, encoding="utf-8")
+          print("All Android configs applied!")
+          EOF
+
+      - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Release APK
-        run: flutter build apk --release
+      - name: Run widget & unit tests
+        run: flutter test
 
-      - name: Upload APK
+      - name: Build debug APK (fast verification)
+        run: flutter build apk --debug
+
+      - name: Build release APK
+        run: flutter build apk --release --stacktrace
+
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Yalla-Da7-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: yalla-da7-release-apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30

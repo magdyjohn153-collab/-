@@ -357,12 +357,12 @@ class TaskTile extends StatelessWidget {
                   await s.save();
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'focus', child: Text('ابدأ جلسة تركيز عليها')),
-              if (done) PopupMenuItem(value: 'memory', child: Text('أضف إلى ذكرياتي')),
-                PopupMenuItem(value: 'edit', child: Text('تعديل')),
-                PopupMenuItem(value: 'duplicate', child: Text('تكرار المهمة')),
-                PopupMenuItem(value: 'delete', child: Text('حذف')),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'focus', child: Text('ابدأ جلسة تركيز عليها')),
+                if (done) const PopupMenuItem(value: 'memory', child: Text('أضف إلى ذكرياتي')),
+                const PopupMenuItem(value: 'edit', child: Text('تعديل')),
+                const PopupMenuItem(value: 'duplicate', child: Text('تكرار المهمة')),
+                const PopupMenuItem(value: 'delete', child: Text('حذف')),
               ],
             ),
         ],

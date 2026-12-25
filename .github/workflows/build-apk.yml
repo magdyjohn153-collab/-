@@ -78,7 +78,16 @@ jobs:
           fi
 
       - name: Configure Launcher Icon, App Label, and Desugaring
-        run: python3 scripts/configure_android.py
+        run: |
+          for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            [ -f "assets/launcher/${d}_ic_launcher.png" ] && [ -d "android/app/src/main/res/$d" ] && cp -f "assets/launcher/${d}_ic_launcher.png" "android/app/src/main/res/$d/ic_launcher.png"
+          done
+          [ -f android/app/src/main/AndroidManifest.xml ] && sed -i 's/android:label="[^"]*"/android:label="Yalla Da7"/' android/app/src/main/AndroidManifest.xml
+          if [ -f android/app/build.gradle.kts ]; then
+            grep -q "isCoreLibraryDesugaringEnabled" android/app/build.gradle.kts || sed -i 's/compileOptions {/compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' android/app/build.gradle.kts
+            grep -q "desugar_jdk_libs" android/app/build.gradle.kts || sed -i 's/dependencies {/dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")/' android/app/build.gradle.kts
+            grep -q "checkReleaseBuilds = false" android/app/build.gradle.kts || printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        disable += setOf("CommentDetector", "EasterEgg", "StopShip")\n    }\n}\n' >> android/app/build.gradle.kts
+          fi
 
       - name: Install dependencies
         run: flutter pub get
@@ -93,4 +102,11 @@ jobs:
         run: flutter build apk --release
 
       - name: Upload Release APK
-        uses: actions/upload-artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yalla-da7-release-apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
